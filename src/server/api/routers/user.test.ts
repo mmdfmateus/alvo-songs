@@ -291,7 +291,9 @@ test("admin can grant and revoke their own Editor and stays Admin", async () => 
   await expect(
     admin.song.create({ title: "Outra", cifraText: "x" }),
   ).rejects.toSatisfy(expectCode("FORBIDDEN"));
-  await expect(admin.user.list()).resolves.toHaveLength(1);
+  await expect(admin.user.list()).resolves.toMatchObject([
+    { id: "admin-1", isEditor: false },
+  ]);
 });
 
 test("setting Editor on another Admin never changes that Admin's isAdmin", async () => {
