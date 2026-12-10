@@ -12,6 +12,11 @@
 # On Linux and macOS you can run this script directly - `./start-database.sh`
 
 # import env variables from .env
+if [ ! -f .env ]; then
+  echo "Missing .env. Run: cp .env.example .env"
+  exit 1
+fi
+
 set -a
 source .env
 
@@ -37,52 +42,80 @@ if ! $DOCKER_CMD info > /dev/null 2>&1; then
   exit 1
 fi
 
-if command -v nc >/dev/null 2>&1; then
-  if nc -z localhost "$DB_PORT" 2>/dev/null; then
-    echo "Port $DB_PORT is already in use."
-    exit 1
-  fi
-else
-  echo "Warning: Unable to check if port $DB_PORT is already in use (netcat not installed)"
-  read -p "Do you want to continue anyway? [y/N]: " -r REPLY
-  if ! [[ $REPLY =~ ^[Yy]$ ]]; then
-    echo "Aborting."
-    exit 1
-  fi
-fi
-
+CONTAINER_STATE="none"
 if [ "$($DOCKER_CMD ps -q -f name=$DB_CONTAINER_NAME)" ]; then
-  echo "Database container '$DB_CONTAINER_NAME' already running"
-  exit 0
+  CONTAINER_STATE="running"
+elif [ "$($DOCKER_CMD ps -q -a -f name=$DB_CONTAINER_NAME)" ]; then
+  CONTAINER_STATE="stopped"
 fi
 
-if [ "$($DOCKER_CMD ps -q -a -f name=$DB_CONTAINER_NAME)" ]; then
+# The port check only matters when we are about to bind the port ourselves.
+if [ "$CONTAINER_STATE" != "running" ]; then
+  if command -v nc >/dev/null 2>&1; then
+    if nc -z localhost "$DB_PORT" 2>/dev/null; then
+      echo "Port $DB_PORT is already in use."
+      exit 1
+    fi
+  else
+    echo "Warning: Unable to check if port $DB_PORT is already in use (netcat not installed)"
+    if [ -t 0 ]; then
+      read -p "Do you want to continue anyway? [y/N]: " -r REPLY
+      if ! [[ $REPLY =~ ^[Yy]$ ]]; then
+        echo "Aborting."
+        exit 1
+      fi
+    fi
+  fi
+fi
+
+if [ "$CONTAINER_STATE" = "running" ]; then
+  echo "Database container '$DB_CONTAINER_NAME' already running"
+elif [ "$CONTAINER_STATE" = "stopped" ]; then
   $DOCKER_CMD start "$DB_CONTAINER_NAME"
   echo "Existing database container '$DB_CONTAINER_NAME' started"
-  exit 0
+else
+  CONTAINER_STATE="new"
 fi
 
-if [ "$DB_PASSWORD" = "password" ]; then
-  echo "You are using the default database password"
-  read -p "Should we generate a random password for you? [y/N]: " -r REPLY
-  if ! [[ $REPLY =~ ^[Yy]$ ]]; then
-    echo "Please change the default password in the .env file and try again"
+if [ "$CONTAINER_STATE" = "new" ]; then
+  if [ "$DB_PASSWORD" = "password" ]; then
+    echo "You are using the default database password"
+    read -p "Should we generate a random password for you? [y/N]: " -r REPLY
+    if ! [[ $REPLY =~ ^[Yy]$ ]]; then
+      echo "Please change the default password in the .env file and try again"
+      exit 1
+    fi
+    # Generate a random URL-safe password
+    DB_PASSWORD=$(openssl rand -base64 12 | tr '+/' '-_')
+    if [[ "$(uname)" == "Darwin" ]]; then
+      # macOS requires an empty string to be passed with the `i` flag
+      sed -i '' "s#:password@#:$DB_PASSWORD@#" .env
+    else
+      sed -i "s#:password@#:$DB_PASSWORD@#" .env
+    fi
+  fi
+
+  $DOCKER_CMD run -d \
+    --name $DB_CONTAINER_NAME \
+    -e POSTGRES_USER="postgres" \
+    -e POSTGRES_PASSWORD="$DB_PASSWORD" \
+    -e POSTGRES_DB="$DB_NAME" \
+    -p "$DB_PORT":5432 \
+    docker.io/postgres || {
+    echo "Failed to create database container '$DB_CONTAINER_NAME'"
     exit 1
-  fi
-  # Generate a random URL-safe password
-  DB_PASSWORD=$(openssl rand -base64 12 | tr '+/' '-_')
-  if [[ "$(uname)" == "Darwin" ]]; then
-    # macOS requires an empty string to be passed with the `i` flag
-    sed -i '' "s#:password@#:$DB_PASSWORD@#" .env
-  else
-    sed -i "s#:password@#:$DB_PASSWORD@#" .env
-  fi
+  }
+  echo "Database container '$DB_CONTAINER_NAME' was successfully created"
 fi
 
-$DOCKER_CMD run -d \
-  --name $DB_CONTAINER_NAME \
-  -e POSTGRES_USER="postgres" \
-  -e POSTGRES_PASSWORD="$DB_PASSWORD" \
-  -e POSTGRES_DB="$DB_NAME" \
-  -p "$DB_PORT":5432 \
-  docker.io/postgres && echo "Database container '$DB_CONTAINER_NAME' was successfully created"
+echo "Waiting for Postgres in '$DB_CONTAINER_NAME'..."
+for _ in $(seq 1 30); do
+  if $DOCKER_CMD exec "$DB_CONTAINER_NAME" pg_isready -U postgres -d "$DB_NAME" >/dev/null 2>&1 \
+    && $DOCKER_CMD exec "$DB_CONTAINER_NAME" psql -U postgres -d "$DB_NAME" -c 'select 1' >/dev/null 2>&1; then
+    echo "Postgres is ready"
+    exit 0
+  fi
+  sleep 1
+done
+echo "Timed out after 30s waiting for Postgres in '$DB_CONTAINER_NAME'"
+exit 1

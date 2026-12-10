@@ -5,10 +5,12 @@ import {
   readLivrinhoMarkdown,
   unsyncedLivrinhoSongs,
 } from "../src/lib/livrinho-import";
+import { assertLocalDatabase } from "../scripts/assert-local-db";
 
 const db = new PrismaClient();
 
 async function main() {
+  assertLocalDatabase(process.env);
   const imported = importLivrinho(readLivrinhoMarkdown());
   const existing = await db.song.findMany({ select: { title: true } });
   const toInsert = unsyncedLivrinhoSongs(
@@ -36,7 +38,7 @@ async function main() {
 
 main()
   .catch((error) => {
-    console.error(error);
+    console.error(error instanceof Error ? error.message : error);
     process.exit(1);
   })
   .finally(async () => {

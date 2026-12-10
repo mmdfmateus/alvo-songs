@@ -6,10 +6,16 @@ Alvo Cifras: song catalog (cifras + letras) and COMU program slides builder.
 
 ## Dev
 
-T3 App Router + Prisma on Postgres. Local DB is the same engine as production (Docker Postgres or a Neon branch) — not SQLite.
+T3 App Router + Prisma on Postgres. Local dev uses Docker Postgres, the same engine as production — not SQLite. `dev:local` and `db:seed` refuse non-localhost database URLs.
 
 ```bash
-cp .env.example .env   # AUTH_SECRET, AUTH_GOOGLE_ID, AUTH_GOOGLE_SECRET
+cp .env.example .env   # works as-is; set AUTH_* only for Google login
+pnpm dev:local         # local Docker Postgres + migrate + seed + dev server
+```
+
+`dev:local` refuses to run unless both `DATABASE_URL` and `DATABASE_URL_UNPOOLED` point at `localhost`/`127.0.0.1`. Manual alternative:
+
+```bash
 ./start-database.sh
 pnpm db:migrate
 pnpm db:seed   # livrinho → ~110 Songs (Artist unset; flagged rows in Revisar)
