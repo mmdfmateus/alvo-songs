@@ -11,6 +11,7 @@
     "db:studio": "prisma studio",
     "db:seed": "prisma db seed",
     "dev": "next dev --turbo",
+    "dev:local": "tsx scripts/assert-local-db.ts && ./start-database.sh && prisma migrate deploy && prisma db seed && next dev --turbo",
     "postinstall": "prisma generate",
     "preview": "next build && next start",
     "start": "next start",
