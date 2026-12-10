@@ -6,7 +6,7 @@ Alvo Cifras: song catalog (cifras + letras) and COMU program slides builder.
 
 ## Dev
 
-T3 App Router + Prisma on Postgres. Local DB is the same engine as production (Docker Postgres or a Neon branch) — not SQLite.
+T3 App Router + Prisma on Postgres. Local dev uses Docker Postgres, the same engine as production — not SQLite. `dev:local` and `db:seed` refuse non-localhost database URLs.
 
 ```bash
 cp .env.example .env   # works as-is; set AUTH_* only for Google login

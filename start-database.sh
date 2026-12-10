@@ -101,7 +101,11 @@ if [ "$CONTAINER_STATE" = "new" ]; then
     -e POSTGRES_PASSWORD="$DB_PASSWORD" \
     -e POSTGRES_DB="$DB_NAME" \
     -p "$DB_PORT":5432 \
-    docker.io/postgres && echo "Database container '$DB_CONTAINER_NAME' was successfully created"
+    docker.io/postgres || {
+    echo "Failed to create database container '$DB_CONTAINER_NAME'"
+    exit 1
+  }
+  echo "Database container '$DB_CONTAINER_NAME' was successfully created"
 fi
 
 echo "Waiting for Postgres in '$DB_CONTAINER_NAME'..."
