@@ -11,6 +11,7 @@ const projectRoot = path.dirname(fileURLToPath(import.meta.url));
 
 /** @type {import("next").NextConfig} */
 const config = {
+  output: "standalone",
   transpilePackages: ["@react-pdf/renderer"],
   // Keep this app as the workspace root when a parent repo lockfile exists (git worktrees).
   outputFileTracingRoot: projectRoot,

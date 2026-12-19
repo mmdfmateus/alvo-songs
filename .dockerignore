@@ -1,0 +1,13 @@
+.env*
+!.env.example
+node_modules
+.next
+smoke-output
+.git
+.github
+.vercel
+*.tsbuildinfo
+next-env.d.ts
+Dockerfile
+.dockerignore
+docs
